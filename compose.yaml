@@ -1,0 +1,56 @@
+name: solve
+
+services:
+  updater:
+    image: solve-updater:local
+    build:
+      context: ./deploy
+      target: updater
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    volumes:
+      - releases:/srv/solve
+    healthcheck:
+      test: ["CMD", "python", "sync_release.py", "health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 3m
+      retries: 3
+
+  web:
+    image: solve-web:local
+    build:
+      context: ./deploy
+      target: web
+    depends_on:
+      updater:
+        condition: service_started
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "127.0.0.1:${SOLVE_PORT:-8081}:8080"
+    tmpfs:
+      - /tmp:mode=1777,size=32m
+    volumes:
+      - type: volume
+        source: releases
+        target: /srv/solve
+        read_only: true
+        volume:
+          nocopy: true
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 20s
+      timeout: 5s
+      start_period: 2m
+      retries: 3
+
+volumes:
+  releases:
