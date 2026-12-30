@@ -54,6 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="site-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          # Runs 1 through 3 belong to the original repository.
+          tag="site-$((GITHUB_RUN_NUMBER + 3))-$GITHUB_RUN_ATTEMPT"
           gh release create "$tag" website.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Solve website $tag" --prerelease --notes "Website snapshot $GITHUB_SHA"
