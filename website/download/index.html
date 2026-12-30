@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>下载 · Solve 校园日程</title>
+  <meta name="description" content="Solve 为 Android 用户提供多学期课表、待办、考试和算法比赛日程，支持西安工业大学教务导入。">
+  <link rel="icon" href="/media/solve.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/main.js"></script>
+</head>
+<body>
+<header class="wrap">
+  <a class="brand" href="/"><img src="/media/solve.svg" width="40" height="40" alt="">solve</a>
+  <nav aria-label="主导航">
+    <a href="/#features">功能</a>
+    <a href="/changelog/">更新日志</a>
+    <a href="/download/" class="nav-download" aria-current="page">下载</a>
+  </nav>
+</header>
+<main>
+  <div class="wrap inner">
+    <section class="download">
+      <div>
+        <p class="eyebrow">ANDROID　 /　正式版</p>
+        <h1>下载 Solve</h1>
+        <p role="status" id="status">正在获取正式版本…</p>
+        <a class="primary" id="apk" hidden download="Solve.apk">下载 APK ↓</a>
+        <details id="verify" hidden><summary>检查文件完整性</summary><p>APK 文件的 SHA-256</p><code></code></details>
+        <p><a href="/changelog/">查看更新日志 →</a></p>
+      </div>
+      <figure><img src="/media/qr.png" alt="下载页二维码" width="192" height="192"><figcaption>用 Android 手机扫码打开</figcaption></figure>
+    </section>
+    <section id="help">
+      <h2>安装帮助</h2>
+      <details open><summary>首次安装</summary><p>在 Android 手机浏览器中打开本页，下载后点开 APK。若系统提示，请核对来源，再允许当前浏览器安装应用。微信内请先选择「在浏览器打开」。</p></details>
+      <details><summary>已安装旧版，如何更新？</summary><p>在「我的 → 检查更新」中下载更新，或打开同签名的新版 APK，按系统提示覆盖安装。请保留原应用和本地数据。</p></details>
+      <details><summary>系统提示签名冲突怎么办？</summary><p>请停止安装，不要卸载。旧调试版可能与正式版使用不同的证书。卸载会删除本机保存的日程，需先确认数据能够迁移。</p></details>
+    </section>
+    <noscript>请开启 JavaScript 获取最新版本，或查看 <a href="/downloads/latest.json">版本清单</a>。</noscript>
+  </div>
+</main>
+<footer class="wrap"><span>solve　·　校园日程</span><a href="/download/#help">安装帮助 ↗</a></footer>
+</body>
+</html>

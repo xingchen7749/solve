@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>这学期，心里有数 · Solve 校园日程</title>
+  <meta name="description" content="Solve 为 Android 用户提供多学期课表、待办、考试和算法比赛日程，支持西安工业大学教务导入。">
+  <link rel="icon" href="/media/solve.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/main.js"></script>
+</head>
+<body>
+<header class="wrap">
+  <a class="brand" href="/"><img src="/media/solve.svg" width="40" height="40" alt="">solve</a>
+  <nav aria-label="主导航">
+    <a href="/#features">功能介绍</a>
+    <a href="/changelog/">更新日志</a>
+    <a href="/download/" class="nav-download">下载</a>
+  </nav>
+</header>
+<main>
+  <section class="hero wrap">
+    <div class="intro">
+      <p class="eyebrow">SOLVE　 /　校园日程</p>
+      <h1>这学期，<br><em>心里有数</em>。</h1>
+      <p class="lead">把课表、待办、考试和比赛排进同一天。<br>打开 Solve，就知道下一站去哪儿。</p>
+      <div class="actions">
+        <a class="primary" href="/download/">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+          下载 Android 版
+        </a>
+        <button id="scan" aria-label="扫码下载" hidden><svg width="23" height="23" viewBox="0 0 23 23" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 2h7v7H2zM14 2h7v7h-7zM2 14h7v7H2zM13 13h4v4h-4zm8-1v5m-8 4h4m3-1h2"/></svg></button>
+      </div>
+      <small id="platform">Android 8.0 及以上</small>
+    </div>
+    <div class="stage">
+      <svg class="orbit" viewBox="0 0 580 600" fill="none" aria-hidden="true">
+        <g stroke="#245fec" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 395C-18 387 19 302 114 246S91 468 378 310Q509 237 507 118" stroke-dasharray="6 10"/>
+          <path fill="#fff" d="M465 104l84-58-27 86-18-32-24 14 9-22Z"/>
+          <path d="m489 92 60-46-45 54-24 14" fill="#99ccff"/>
+          <path d="M59 157l-18-11m34-8-5-22m24 15 8-19" stroke-width="5"/>
+        </g>
+        <path fill="#ffd267" stroke="#15264b" stroke-width="2.6" stroke-linejoin="round" d="M475 431q1 46-30 55 43-3 53 37-1-42 30-55-43 2-53-37Z"/>
+      </svg>
+      <div class="phone"><img src="/media/home.png" width="1080" height="2400" alt="Solve 首页，周历下方按时间排列当天的校园日程"></div>
+    </div>
+    <dialog id="qr"><button aria-label="关闭" autofocus>×</button><h2>扫码下载 Solve</h2><img width="216" height="216" src="/media/qr.png" alt="Solve 下载页二维码"><p>请用手机浏览器打开</p></dialog>
+  </section>
+  <section class="tour" id="features">
+    <div class="wrap tour-layout">
+      <div>
+        <p class="eyebrow">功能介绍</p>
+        <h2>从早八到晚自习</h2>
+        <div class="choices">
+          <button aria-pressed="true" data-src="schedule-full" data-alt="按星期和节次排列的周课表"><b>01</b> 一周课表</button>
+          <p>每学期单独设置课程和作息。单双周、临时调课和课程冲突，在课表里直接查看。</p>
+          <button aria-pressed="false" data-src="campus" data-alt="校园服务和教务入口"><b>02</b> 校园服务</button>
+          <p>西安工业大学同学可登录教务系统，预览确认后再导入课程与考试。已保存的日程离线也能看。</p>
+          <button aria-pressed="false" data-src="list" data-alt="算法比赛列表和赛前提醒"><b>03</b> 比赛订阅</button>
+          <p>选择常用的算法比赛平台，收藏想参加的场次，提前设置开赛提醒。</p>
+        </div>
+      </div>
+      <div class="preview"><img id="screen" src="/media/schedule-full.png" alt="按星期和节次排列的周课表" loading="lazy" width="432" height="960"></div>
+    </div>
+  </section>
+</main>
+<footer class="wrap"><span>solve　·　校园日程</span><a href="/download/#help">安装帮助 ↗</a></footer>
+</body>
+</html>
