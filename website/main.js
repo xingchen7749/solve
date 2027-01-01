@@ -15,7 +15,6 @@ for (const button of choices) {
   };
 }
 
-const api = "https://api.github.com/repos/xingchen7749/solve/releases";
 const releasesPage = "https://github.com/xingchen7749/solve/releases";
 
 function androidRelease(item) {
@@ -40,41 +39,45 @@ async function releases() {
   const connection = $("#github");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
-  async function request(path) {
-    const response = await fetch(api + path, {
-      credentials: "omit", redirect: "error", signal: controller.signal
-    });
-    if (response.status === 429 || (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0")) {
-      throw new Error("limited");
-    }
-    if (!response.ok) throw new Error("http " + response.status);
-    return response.json();
-  }
   try {
+    const response = await fetch("/versions.json", {
+      credentials: "omit", redirect: "error", cache: "no-store", signal: controller.signal
+    });
+    if (!response.ok) throw new Error();
+    const snapshot = await response.json();
+    const synced = Date.parse(snapshot.syncedAt);
+    if (!Number.isFinite(synced) || !Array.isArray(snapshot.releases)) throw new Error();
+    const latest = snapshot.releases.find(item => item.tag_name === snapshot.latest);
+    const data = latest && androidRelease(latest);
+    if (!data) throw new Error();
     if (history) {
-      const versions = [];
-      for (let page = 1; ; page++) {
-        const items = await request("?per_page=100&page=" + page);
-        if (!Array.isArray(items)) throw new Error();
-        versions.push(...items.map(androidRelease).filter(Boolean));
-        if (items.length < 100) break;
-      }
-      if (!versions.length) throw new Error();
+      const versions = snapshot.releases.map(androidRelease);
+      if (versions.some(item => !item)) throw new Error();
       for (const item of versions.sort((a, b) => b.code - a.code)) {
         const entry = document.createElement("article");
         const title = document.createElement("h2");
         const date = document.createElement("time");
-        const notes = document.createElement("p");
         title.textContent = "v" + item.version;
         date.textContent = item.date;
-        notes.textContent = item.notes || "优化使用体验。";
-        entry.append(title, date, notes);
+        entry.append(title, date);
+        const lines = (item.notes || "优化使用体验。").split(/\r?\n/);
+        for (const raw of lines) {
+          const line = raw.trim();
+          if (!line) continue;
+          if (line.startsWith("#")) {
+            const h3 = document.createElement("h3");
+            h3.textContent = line.replace(/^#+\s*/, "");
+            entry.append(h3);
+          } else {
+            const notes = document.createElement("p");
+            notes.textContent = line;
+            entry.append(notes);
+          }
+        }
         history.append(entry);
       }
       status.hidden = true;
     } else {
-      const data = androidRelease(await request("/latest"));
-      if (!data) throw new Error();
       const info = "v" + data.version + "　·　" + (data.size / 1048576).toFixed(1) + " MB　·　Android 8.0 及以上";
       if ($("#platform")) $("#platform").textContent = info;
       if ($("#apk")) {
@@ -85,12 +88,11 @@ async function releases() {
         $("#verify").hidden = false;
       }
     }
-    connection.textContent = "GitHub · 版本查询成功";
-  } catch (error) {
-    connection.textContent = "GitHub · " + (controller.signal.aborted ? "连接超时" :
-      error.message === "limited" ? "请求已达限额" :
-      error instanceof TypeError ? "连接失败" : "版本信息不可用");
-    if (status) status.textContent = history ? "版本记录暂不可用，请稍后再试。" : "正式安装包暂不可用，请稍后再试。";
+    const time = new Date(synced + 8 * 3600000).toISOString().slice(0, 16).replace("T", " ");
+    connection.textContent = "上次同步 " + time + "（北京时间）";
+  } catch {
+    connection.textContent = controller.signal.aborted ? "版本查询超时" : "版本信息暂不可用";
+    if (status) status.textContent = history ? "版本记录暂不可用，请稍后再试。" : "暂时无法获取版本，请前往 GitHub 查看。";
     if ($("#fallback")) $("#fallback").hidden = false;
   } finally {
     clearTimeout(timeout);

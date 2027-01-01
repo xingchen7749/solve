@@ -1,6 +1,8 @@
 import contextlib
+from datetime import datetime, timezone
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import shutil
@@ -111,6 +113,70 @@ class Host(unittest.TestCase):
         self.assertTrue((self.root / "sites/site-11-1").exists())
         with self.assertRaises(ValueError):
             sync.rollback("../../sites")
+
+    def test_version_cache_uses_designated_latest_and_only_public_metadata(self):
+        latest = self.android(9)
+        latest["assets"][0]["browser_download_url"] = "https://untrusted.invalid"
+        api = self.mock(sync, "release_api", return_value=latest)
+        (self.root / "website.paused").touch()
+        sync.cache_releases([self.android(10), latest, self.site("site-1-1"),
+                             dict(self.android(11), draft=True), dict(self.android(12), prerelease=True)])
+        api.assert_called_once_with("/latest")
+        sync.urlopen.assert_not_called()
+        data = json.loads((self.root / "versions.json").read_text("utf-8"))
+        self.assertEqual(data["latest"], latest["tag_name"])
+        self.assertEqual([r["tag_name"] for r in data["releases"]], ["android-v0.6.0-10", latest["tag_name"]])
+        self.assertNotIn("untrusted", str(data))
+        self.assertEqual(datetime.fromisoformat(data["syncedAt"]).tzinfo, timezone.utc)
+
+    def test_pagination_includes_older_releases_and_rejects_partial_refresh(self):
+        first = self.android(10)
+        page = [first] + [item(f"site-{i}-1") for i in range(1, 100)]
+        api = self.mock(sync, "release_api", side_effect=[page, [self.android(9)], first])
+        sync.cache_releases(list(sync.releases()))
+        self.assertEqual([call.args[0] for call in api.call_args_list],
+                         ["?per_page=100&page=1", "?per_page=100&page=2", "/latest"])
+        cache = self.root / "versions.json"
+        previous = cache.read_bytes()
+        self.assertEqual(len(json.loads(previous)["releases"]), 2)
+        api.side_effect = [page, TimeoutError()]
+        with self.assertRaises(TimeoutError):
+            sync.cache_releases(list(sync.releases()))
+        self.assertEqual(cache.read_bytes(), previous)
+
+    def test_refresh_failure_keeps_cache_until_recovery(self):
+        first, second = self.android(9), self.android(10)
+        api = self.mock(sync, "release_api", return_value=first)
+        sync.cache_releases([first])
+        cache = self.root / "versions.json"
+        previous = cache.read_bytes()
+        limited = sync.HTTPError("url", 429, "limited", {}, io.BytesIO())
+        self.addCleanup(limited.close)
+        for error in (TimeoutError(), limited):
+            api.side_effect = error
+            with self.assertRaises(type(error)):
+                sync.cache_releases([second])
+            self.assertEqual(cache.read_bytes(), previous)
+        api.side_effect = None
+        api.return_value = second
+        for entries in ([first], [second, dict(first, assets=[])], [dict(second, body="changed")]):
+            with self.assertRaises(ValueError):
+                sync.cache_releases(entries)
+            self.assertEqual(cache.read_bytes(), previous)
+        sync.cache_releases([second, first])
+        self.assertEqual(json.loads(cache.read_bytes())["latest"], second["tag_name"])
+
+    def test_invalid_latest_never_creates_cache(self):
+        latest = self.android(9)
+        apk = latest["assets"][0]
+        api = self.mock(sync, "release_api")
+        for change in (dict(draft=True), dict(prerelease=True), dict(assets=[apk, apk]),
+                       dict(assets=[dict(apk, digest="bad")]), dict(assets=[dict(apk, size=0)]),
+                       dict(published_at="invalid")):
+            api.return_value = dict(latest, **change)
+            with self.assertRaises(ValueError):
+                sync.cache_releases([latest])
+            self.assertFalse((self.root / "versions.json").exists())
 
     def test_untrusted_archive_rejected(self):
         data = io.BytesIO()

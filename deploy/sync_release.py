@@ -1,4 +1,4 @@
-"""Publish validated website snapshots to a shared Linux volume."""
+"""Publish validated website snapshots and Android metadata to a shared Linux volume."""
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
-from release import SITE_TAG, PAGES, MEDIA
+from release import ANDROID_TAG, SITE_TAG, PAGES, MEDIA
 
 REPO = os.environ.get("SOLVE_REPO", "xingchen7749/solve")
 ROOT = Path(os.environ.get("SOLVE_ROOT", "/srv/solve"))
@@ -36,14 +36,21 @@ def open_remote(request, timeout):
             time.sleep(2 ** attempt)
 
 
-def releases():
+def release_api(path):
     require(re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+", REPO), "Invalid repository")
+    request = Request(f"https://api.github.com/repos/{REPO}/releases{path}",
+                      headers={"User-Agent": "Solve-Release-Sync", "Accept": "application/vnd.github+json"})
+    with open_remote(request, timeout=30) as response:
+        limit = 8 * 1024**2
+        data = response.read(limit + 1)
+        require(len(data) <= limit, "Release response too large")
+        return json.loads(data)
+
+
+def releases():
     page = 1
     while True:
-        request = Request(f"https://api.github.com/repos/{REPO}/releases?per_page=100&page={page}",
-                          headers={"User-Agent": "Solve-Release-Sync", "Accept": "application/vnd.github+json"})
-        with open_remote(request, timeout=30) as response:
-            items = json.loads(response.read(8 * 1024**2))
+        items = release_api(f"?per_page=100&page={page}")
         require(isinstance(items, list), "Invalid release list")
         for item in items:
             if not item["draft"]:
@@ -62,8 +69,40 @@ def asset_info(item, name, limit):
     assets = [a for a in item["assets"] if a["name"] == name and a["state"] == "uploaded"]
     require(len(assets) == 1, "Missing release asset")
     size, sha = assets[0]["size"], assets[0].get("digest") or ""
-    require(0 < size <= limit and re.fullmatch("sha256:[a-f0-9]{64}", sha), "Invalid release asset")
+    require(type(size) is int and 0 < size <= limit and re.fullmatch("sha256:[a-f0-9]{64}", sha),
+            "Invalid release asset")
     return size, sha[7:]
+
+
+def android_metadata(item):
+    tag = item["tag_name"]
+    match = ANDROID_TAG.fullmatch(tag)
+    require(match and tag.isascii() and int(match[2]) <= 2_100_000_000
+            and item["draft"] is False and item["prerelease"] is False, "Invalid Android release")
+    name = f"Solve-{match[1]}-{match[2]}.apk"
+    size, sha = asset_info(item, name, 128 * 1024**2)
+    published = datetime.fromisoformat(item["published_at"])
+    require(published.tzinfo is not None, "Missing publication timezone")
+    return dict(tag_name=tag, draft=False, prerelease=False, published_at=published.isoformat(),
+                body=(item.get("body") or "").strip()[:1500],
+                assets=[dict(name=name, size=size, digest="sha256:" + sha, state="uploaded")])
+
+
+def cache_releases(items):
+    # GitHub can designate an older build as latest. Never mix two publication states.
+    latest = android_metadata(release_api("/latest"))
+    versions = {}
+    for item in items:
+        tag = item["tag_name"]
+        if ANDROID_TAG.fullmatch(tag) and not item["draft"] and not item["prerelease"]:
+            versions[tag] = android_metadata(item)
+    tag = latest["tag_name"]
+    require(versions.get(tag) == latest, "Inconsistent latest release")
+    snapshot = dict(syncedAt=datetime.now(timezone.utc).isoformat(), latest=tag,
+                    releases=list(versions.values()))
+    staged = ROOT / "versions.next"
+    staged.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
+    staged.replace(ROOT / "versions.json")
 
 
 def fetch(item, name, dest, limit, seed=None):
@@ -170,7 +209,15 @@ def run_once(args):
             (ROOT / "website.paused").unlink(missing_ok=True)
         elif args:
             raise SystemExit("Usage: sync_release.py [watch|health|seed|rollback site-N-M|resume]")
-        result = sync(list(releases()))
+        items = list(releases())
+        try:
+            cache_releases(items)
+        except Exception as error:
+            print("Version sync failed:", type(error).__name__, file=sys.stderr)
+            result = 1
+        else:
+            result = 0
+        result |= sync(items)
         if result == 0:
             (ROOT / ".last-success").touch()
             print("Checked GitHub releases", datetime.now(timezone.utc).isoformat())

@@ -5,6 +5,7 @@ import sys
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
+ANDROID_TAG = re.compile(r"android-v(\d{1,6}\.\d{1,6}\.\d{1,6})-([1-9]\d{0,9})")
 SITE_TAG = re.compile(r"site-([1-9]\d{0,17})-([1-9]\d{0,6})")
 PAGES = {"index.html", "download/index.html", "changelog/index.html", "style.css", "main.js"}
 MEDIA = {"media/" + item for item in ("home.png", "campus.png", "schedule-full.png",

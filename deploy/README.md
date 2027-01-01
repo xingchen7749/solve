@@ -1,6 +1,6 @@
 # Solve 的 Docker Compose 部署
 
-`web` 只提供官网静态文件。只有 `updater` 可写入共享卷，它启动时立即检查 [GitHub Releases](https://github.com/xingchen7749/solve/releases)，成功后每 15 分钟检查一次，失败后 60 秒重试。两个容器均以非 root 身份运行，文件系统只读，临时目录和更新卷除外。没有 Docker socket、数据库或签名私钥。项目名为 `solve`，与 SolveTrail 的容器、网络和数据卷独立。
+`web` 只提供官网静态文件和只读的 `/versions.json`。只有 `updater` 可写入共享卷，它启动时立即检查 [GitHub Releases](https://github.com/xingchen7749/solve/releases)，成功后每 15 分钟检查一次，失败后 60 秒重试。两个容器均以非 root 身份运行，文件系统只读，临时目录和更新卷除外。没有 Docker socket、数据库或签名私钥。项目名为 `solve`，与 SolveTrail 的容器、网络和数据卷独立。
 
 ## 宝塔首次部署
 
@@ -19,7 +19,7 @@ cd solve-compose
 bash install.sh
 ```
 
-安装脚本检查文件摘要，导入两个镜像，用包内官网快照 website.zip 和 releases.json初始化数据卷，再启动服务。首版即可访问。脚本只用于新部署。后续启动在同一目录执行 `docker compose up -d --no-build --pull never`。如果初始化阶段中断且已导入镜像，检查错误后可继续执行下列两条命令。
+安装脚本检查文件摘要，导入两个镜像，用包内官网快照 website.zip 和 releases.json 初始化数据卷，再启动服务。离线导入只安装官网快照，版本信息等待首次在线同步。脚本只用于新部署。后续启动在同一目录执行 `docker compose up -d --no-build --pull never`。如果初始化阶段中断且已导入镜像，检查错误后可继续执行下列两条命令。
 
 ```bash
 docker compose run --rm --no-deps --pull never -T -v "$PWD/seed:/seed:ro" updater python sync_release.py seed
@@ -41,7 +41,7 @@ docker compose logs --tail 30 updater
 1. 确认终端中 `curl -fsS http://127.0.0.1:8081/download/` 返回下载页。若首次同步未完成，查看下方日志。
 2. 宝塔「网站 → 添加站点」新建 `solve.xingchen7749.xyz` 纯静态站点，不建数据库、不建 FTP，不改 SolveTrail 站点。申请 SSL 证书并启用续签。保留站点的验证路径；有 DNS 验证条件时可优先使用。
 3. 在该站点的「反向代理」中添加代理，代理目录为 `/`，目标 URL 为 `http://127.0.0.1:8081`，发送域名为 `$host`。保留原始路径，关闭代理缓存。检查站点已有的 CSS、JS、图片等正则规则，避免截走容器的静态资源。切勿引入旧宿主机方案的 root 或 location 片段。
-4. 启用 HTTPS 和 HTTP 跳转，确认 80、443 对外开放。仅绑定本机的 8081 无需对公网开放。访问 [官网](https://solve.xingchen7749.xyz/)、[安装页](https://solve.xingchen7749.xyz/download/) 和 [更新日志](https://solve.xingchen7749.xyz/changelog/)。确认浏览器可访问 api.github.com，下载按钮指向 github.com/xingchen7749/solve 的正式版附件。外层代理如设置 CSP，也需允许 connect-src https://api.github.com。
+4. 启用 HTTPS 和 HTTP 跳转，确认 80、443 对外开放。仅绑定本机的 8081 无需对公网开放。访问 [官网](https://solve.xingchen7749.xyz/)、[安装页](https://solve.xingchen7749.xyz/download/) 和 [更新日志](https://solve.xingchen7749.xyz/changelog/)。确认三个页面从同域 `/versions.json` 读取版本信息，浏览器不请求 api.github.com。下载按钮应指向 github.com/xingchen7749/solve 的正式版附件。外层代理应保留该 JSON 的 Cache-Control 响应头，避免额外缓存。
 5. 持续同步需要允许访问 api.github.com、github.com 和 release-assets.githubusercontent.com。更新容器的健康检查依赖最近 45 分钟内一次成功的在线检查。离线时已同步的静态页面仍可用。
 
 ## 运维与验证
@@ -53,12 +53,13 @@ docker compose ps
 docker compose logs --tail 30 updater
 docker compose exec -T updater python sync_release.py
 docker compose exec -T web nginx -t
+curl -fsS http://127.0.0.1:8081/versions.json
 curl -fsS https://solve.xingchen7749.xyz/download/
 curl -I https://solve.xingchen7749.xyz/downloads/Solve.apk
 curl -fsSL --proto "=https" --proto-redir "=https" https://github.com/xingchen7749/solve/releases/latest/download/latest.json
 ```
 
-旧的 /downloads/ 路径应返回 404。迁移时先发布新版官网，确认官网快照已同步，用新版源码执行 `docker compose up -d --build` 替换两个镜像，再发布包含 latest.json 的 Android 正式版。旧官网快照依赖本地清单，切换后只回滚到支持 GitHub 直连的快照。原客户端需手动覆盖安装同签名新版一次。旧离线包包含旧镜像，不能用于本次迁移。
+旧的 `/downloads/` 路径应返回 404。迁移到版本缓存时，先在服务器使用新版部署文件执行 `docker compose up -d --build` 重建两个容器。确认 `/versions.json` 返回 200，核对 syncedAt、latest 和 releases 中对应 APK 的大小及摘要，再通过独立官网渠道发布新版页面。可回滚到直接查询 GitHub API 的官网快照，保留其 CSP 连接权限。原客户端需手动覆盖安装同签名新版一次。旧离线包包含旧镜像，不能用于本次迁移。
 
 `solve_releases` 命名卷保存网站历史和回滚状态。已有的 APK 和清单不会被删除或继续分发。重建或重启容器不会清空命名卷。避免执行 `docker compose down -v`。迁移服务器时备份并恢复整个卷，保留 Linux 文件权限和软链接。
 
@@ -76,7 +77,8 @@ docker compose exec -T updater python sync_release.py rollback site-2-1
 
 ## 官网发布
 
-- [官网工作流](../.github/workflows/website.yml) 在 main 上的官网或部署文件变化时构建，运行发布规则和浏览器测试，通过后生成 `site-运行序号-尝试序号` 预发布版及 website.zip。更新容器按序号选择最新快照，验证 GitHub 附件摘要、压缩包路径、大小和页面资源后，原子替换 website 软链接。浏览器直接从 GitHub Releases API 查询正式版和更新日志，Android 发版无需重建官网。
+- [官网工作流](../.github/workflows/website.yml) 在 main 上的官网或部署文件变化时构建，运行发布规则和浏览器测试，通过后生成 `site-运行序号-尝试序号` 预发布版及 website.zip。更新容器按序号选择最新快照，验证 GitHub 附件摘要、压缩包路径、大小和页面资源后，原子替换 website 软链接。Android 发版无需重建官网。
+- 更新容器复用分页发布列表，另查 GitHub 指定的最新正式版。校验正式版标签、发布时间、APK 文件名、大小和摘要，确认最新版与列表一致后原子替换共享卷中的 `versions.json`。官网暂停或回滚不影响版本同步。限流、超时或数据校验失败时保留旧文件及同步时间。没有缓存时三个页面提供 GitHub 发布页入口。
 ## 本地验收
 
 在项目根目录运行。浏览器测试使用合成清单和本机临时 HTTP 服务。可设置 CHROME_BIN 指向现有 Chrome，或在隔离 Python 环境安装 Playwright 与 Chromium。
@@ -90,4 +92,4 @@ python deploy/check_site.py
 python -m http.server 8765 --bind 127.0.0.1 --directory website
 ```
 
-浏览器打开 http://127.0.0.1:8765/ 。静态预览会请求 GitHub API，遇到限流可打开正式版页面。Windows 测试使用复制快照模拟目录切换，Linux CI 会运行实际软链接切换。
+浏览器打开 http://127.0.0.1:8765/ 。单独预览静态目录时没有版本缓存，会显示 GitHub 发布页入口。使用 `python deploy/check_site.py` 测试合成缓存，或通过 Compose 验证实际同步。Windows 测试使用复制快照模拟目录切换，Linux CI 会运行实际软链接切换。
